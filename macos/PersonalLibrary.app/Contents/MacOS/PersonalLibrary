@@ -1,0 +1,8 @@
+#!/bin/zsh
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+
+# Resolve the repo root two levels up from macos/PersonalLibrary.app
+APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+cd "$APP_DIR" || exit 1
+
+./run_app.sh
