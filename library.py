@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Personal Library: a local web app. Run it, then open http://localhost:8765"""
+"""Personal Library: a local web app. Run it, then open http://localhost:8000"""
 import io, json, os, re, secrets, socket, sqlite3, sys, urllib.parse, urllib.request, webbrowser
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
@@ -17,7 +17,7 @@ DEFAULT_DATA = (Path.home() / "Library/Application Support/PersonalLibrary"
                 if sys.platform == "darwin" else Path.home() / ".personal-library")
 DATA = Path(os.environ.get("LIBRARY_DATA", DEFAULT_DATA))
 COVERS = DATA / "covers"
-PORT = int(os.environ.get("LIBRARY_PORT", "8765"))
+PORT = int(os.environ.get("LIBRARY_PORT", "8000"))
 STATUSES = ["Read", "Want to Read", "Currently Reading"]  # a book has at most one
 RENAMED = {"Want to Read": "Want to read", "Currently Reading": "Reading"}
 FIELDS = ["isbn", "title", "authors", "publisher", "published", "pages", "description"]

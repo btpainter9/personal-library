@@ -9,7 +9,7 @@ In Terminal:
     ./start.sh
 
 The first run downloads a few components. If macOS offers to install "command line developer tools",
-accept, then run it again. Your browser opens at http://localhost:8765. Ctrl+C stops the app.
+accept, then run it again. Your browser opens at http://localhost:8000. Ctrl+C stops the app.
 
 ## Search & filter your books
 The box at the top of the main page searches your library (title, author, ISBN, notes) within your active filters.

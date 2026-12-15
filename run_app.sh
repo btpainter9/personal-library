@@ -1,4 +1,6 @@
 #!/bin/bash
+exec > ~/Desktop/app_debug.log 2>&1
+lsof -ti:8000 | xargs kill -9 2>/dev/null || true
 # Run with ./start.sh The first run sets things up (needs internet, about a minute).
 cd "$(dirname "$0")" || exit 1
 VENV=".venv"

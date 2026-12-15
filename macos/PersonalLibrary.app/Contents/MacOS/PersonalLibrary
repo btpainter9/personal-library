@@ -1,8 +1,24 @@
 #!/bin/zsh
+LOG_FILE="$HOME/Desktop/personallibrary_errors.log"
+exec 2>> "$LOG_FILE"
+
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 
-# Resolve the repo root two levels up from macos/PersonalLibrary.app
-APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
-cd "$APP_DIR" || exit 1
+PORT=8000
+SCRIPT_PATH="${0:A}"
+APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../../../.." && pwd)"
 
-./run_app.sh
+if lsof -i :$PORT -sTCP:LISTEN >/dev/null 2>&1; then
+    CHOICE=$(osascript -e 'button returned of (display dialog "PersonalLibrary is already running." buttons {"Restart Server", "Open Existing"} default button "Open Existing")' 2>/dev/null)
+
+    # Exit silently if the user pressed Escape/Cancel
+    [ -z "$CHOICE" ] && exit 0
+
+    if [ "$CHOICE" = "Open Existing" ]; then
+        open "http://localhost:$PORT"
+        exit 0
+    fi
+fi
+
+cd "$APP_DIR" || exit 1
+nohup ./run_app.sh >/dev/null 2>> "$LOG_FILE" &
