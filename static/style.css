@@ -1,0 +1,28 @@
+:root{--bg:#f6f3ee;--card:#fff;--ink:#22201c;--mute:#726c62;--line:#e4ded3;--accent:#2f5d50;--on:#fff;--danger:#b83232}
+@media(prefers-color-scheme:dark){:root{--bg:#171614;--card:#222120;--ink:#eeeae3;--mute:#a39d93;--line:#37342f;--accent:#7fc2ad;--on:#10201b;--danger:#e06c6c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,system-ui,sans-serif}
+h1,h2,h3{font-family:"Iowan Old Style",Palatino,Georgia,serif;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}
+select{width:auto}
+button,.button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+.mute{color:var(--mute)}
+.label{font-size:12px;color:var(--mute);margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chip{border-radius:99px;padding:4px 12px;font-size:13px}
+.chip.on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.chip.remove{background:var(--danger);color:#fff;border-color:var(--danger)}
+.match{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+.match img,.match .cover{width:80px;flex:none}
+.cover{aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--line);width:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:0;overflow:hidden;font-family:Palatino,Georgia,serif;font-size:13px;box-shadow:0 2px 8px #0003}
+img.cover{display:block}
+.grow{flex:1;min-width:0}
+.switch{display:flex;align-items:center;gap:8px;margin:10px 0;cursor:pointer}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;width:40px;height:24px;margin:0;padding:0;border:0;border-radius:99px;background:var(--line);position:relative;cursor:pointer}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:left .15s}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{left:18px}
+.switch input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

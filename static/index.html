@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Library</title><link rel="stylesheet" href="/style.css">
+<style>
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+nav{border-right:1px solid var(--line);padding:22px 14px}
+nav p button{white-space:normal;max-width:100%}
+nav h1{font-size:23px;margin:0 8px 16px}
+nav h2{font-size:11px;font-family:inherit;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:18px 8px 6px}
+nav .row{display:flex;justify-content:space-between;width:100%;border:0;background:none;text-align:left;padding:6px 8px;margin-bottom:2px}
+nav .row.on{background:var(--accent);color:var(--on)}
+main{padding:22px 28px;min-width:0}
+.bar{display:flex;gap:8px;margin-bottom:10px}
+.tools{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:20px 0 14px;flex-wrap:wrap}
+.tools-right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bulk-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.bulk-bar[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:22px}
+.book{position:relative;border:0;background:none;padding:0;text-align:left;align-self:start;white-space:normal;min-width:0;overflow-wrap:anywhere}
+.book b{display:block;margin-top:8px;line-height:1.25}
+.book.selectable{padding:6px;margin:-6px;border-radius:10px;border:2px solid transparent}
+.book.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.book .check-badge{position:absolute;top:12px;right:12px;width:24px;height:24px;border-radius:50%;background:var(--card);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;box-shadow:0 2px 6px #0004}
+.book.selected .check-badge{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.stars{color:#c48a1a}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(620px,92vw);padding:22px;max-height:90vh;overflow-y:auto}
+dialog::backdrop{background:#0008}
+.star{border:0;background:none;font-size:26px;padding:0 2px}
+.star span{background:linear-gradient(90deg,#c48a1a var(--fill),var(--line) var(--fill));-webkit-background-clip:text;background-clip:text;color:transparent}
+#editor{width:min(1100px,96vw);height:90vh}
+#editor[open]{display:flex;flex-direction:column;gap:10px}
+.toolbar{display:flex;flex-wrap:wrap;gap:4px}
+.toolbar button{padding:4px 10px;font-size:13px}
+.panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0}
+.panes textarea{resize:none;height:100%;font:14px/1.6 ui-monospace,Menlo,monospace}
+.panes>.md{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 16px}
+.md{overflow-wrap:anywhere}
+.md img{max-width:100%}
+.md blockquote{margin-left:0;padding-left:12px;border-left:3px solid var(--line);color:var(--mute)}
+.md pre{background:var(--bg);padding:10px;border-radius:6px;overflow:auto}
+.md table{border-collapse:collapse}
+.md th,.md td{border:1px solid var(--line);padding:4px 10px}
+.md a{color:var(--accent)}
+@media(max-width:700px){.panes{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.layout{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}}
+</style></head><body>
+<div class="layout">
+<nav>
+  <h1>My Library</h1>
+  <div id="shelves"></div>
+  <p><button id="editTags">Edit tags</button></p>
+</nav>
+<main>
+  <div class="bar">
+    <input id="filter" type="search" placeholder="Search my library: title, author, ISBN or notes" aria-label="Search my library" autocomplete="off">
+    <button class="primary" id="openAdd">+ Add book</button>
+  </div>
+  <div class="tools">
+    <h2 id="heading"></h2>
+    <div class="tools-right">
+      <span class="mute" id="summary"></span>
+      <button type="button" id="toggleSelect">Select books</button>
+    </div>
+  </div>
+  <div class="bulk-bar" id="bulkBar" hidden>
+    <strong id="selectedCount">0 selected</strong>
+    <button type="button" id="selectAllShown">Select all shown</button>
+    <button type="button" id="clearSelection">Clear</button>
+    <button type="button" class="primary" id="bulkEditTags">Add / remove tags</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+</div>
+<dialog id="adder" aria-labelledby="addTitle">
+  <h2 id="addTitle">Add a book</h2>
+  <p class="mute">Find a new book online and add it to your library.</p>
+  <form class="bar" id="addForm">
+    <input id="addText" placeholder="Amazon link, ISBN or title" aria-label="Book to add" autocomplete="off">
+    <button class="primary">Find online</button>
+  </form>
+  <div id="results"></div>
+  <p><button type="button" id="phone">Scan with iPhone</button> <button type="button" id="closeAdd">Done</button></p>
+</dialog>
+<dialog id="dialog"></dialog>
+<dialog id="editor"></dialog>
+<script src="/common.js"></script>
+<script src="/review.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let data = { shelves: [], books: [] };
+let ownershipFilter = null; // null | "owned" | "unowned"
+let selectedStatusId = null; // at most one reading status shelf id
+const selectedTagIds = new Set(); // multi-select for genres and other tags
+
+let selectMode = false;
+const selectedBookIds = new Set();
+
+async function refresh() {
+  data = await loadState();
+  if (selectedStatusId !== null && !data.shelves.some(s => s.id === selectedStatusId && isStatus(s))) {
+    selectedStatusId = null;
+  }
+  for (const id of [...selectedTagIds]) {
+    if (!data.shelves.some(s => s.id === id && !isStatus(s))) selectedTagIds.delete(id);
+  }
+  for (const id of [...selectedBookIds]) {
+    if (!data.books.some(b => b.id === id)) selectedBookIds.delete(id);
+  }
+  render();
+}
+
+function clearFilters() {
+  ownershipFilter = null;
+  selectedStatusId = null;
+  selectedTagIds.clear();
+  render();
+}
+
+function render() {
+  const nav = $("shelves");
+  nav.replaceChildren();
+
+  const isAllActive = ownershipFilter === null && selectedStatusId === null && selectedTagIds.size === 0;
+  const allBtn = el("button", { className: "row" + (isAllActive ? " on" : "") },
+    el("span", {}, "All books"), el("span", {}, String(data.books.length)));
+  allBtn.onclick = clearFilters;
+  nav.append(allBtn);
+
+  // Ownership section
+  const ownRow = (label, count, val) => {
+    const b = el("button", { className: "row" + (ownershipFilter === val ? " on" : "") },
+      el("span", {}, label), el("span", {}, String(count)));
+    b.onclick = () => {
+      ownershipFilter = ownershipFilter === val ? null : val;
+      render();
+    };
+    return b;
+  };
+  nav.append(
+    el("h2", {}, "Ownership"),
+    ownRow("Owned", data.books.filter(b => b.owned).length, "owned"),
+    ownRow("Not owned", data.books.filter(b => !b.owned).length, "unowned")
+  );
+
+  // Reading Status section (single-select constraint)
+  const statuses = data.shelves.filter(isStatus);
+  if (statuses.length) {
+    nav.append(
+      el("h2", {}, "Reading Status"),
+      ...statuses.map(s => {
+        const active = selectedStatusId === s.id;
+        const b = el("button", { className: "row" + (active ? " on" : "") },
+          el("span", {}, s.name), el("span", {}, String(s.count)));
+        b.onclick = () => {
+          selectedStatusId = active ? null : s.id;
+          render();
+        };
+        return b;
+      })
+    );
+  }
+
+  // Genres section (multi-select)
+  const genres = data.shelves.filter(isGenre);
+  if (genres.length) {
+    nav.append(
+      el("h2", {}, "Genres"),
+      ...genres.map(s => {
+        const active = selectedTagIds.has(s.id);
+        const b = el("button", { className: "row" + (active ? " on" : "") },
+          el("span", {}, s.name), el("span", {}, String(s.count)));
+        b.onclick = () => {
+          active ? selectedTagIds.delete(s.id) : selectedTagIds.add(s.id);
+          render();
+        };
+        return b;
+      })
+    );
+  }
+
+  // Other Tags section (multi-select, below Genres)
+  const otherTags = data.shelves.filter(isOtherTag);
+  if (otherTags.length) {
+    nav.append(
+      el("h2", {}, "Other Tags"),
+      ...otherTags.map(s => {
+        const active = selectedTagIds.has(s.id);
+        const b = el("button", { className: "row" + (active ? " on" : "") },
+          el("span", {}, s.name), el("span", {}, String(s.count)));
+        b.onclick = () => {
+          active ? selectedTagIds.delete(s.id) : selectedTagIds.add(s.id);
+          render();
+        };
+        return b;
+      })
+    );
+  }
+
+  // Build heading from active filters
+  const headingParts = [];
+  if (ownershipFilter === "owned") headingParts.push("Owned");
+  if (ownershipFilter === "unowned") headingParts.push("Not owned");
+  if (selectedStatusId !== null) {
+    const st = data.shelves.find(s => s.id === selectedStatusId);
+    if (st) headingParts.push(st.name);
+  }
+  for (const tid of selectedTagIds) {
+    const tg = data.shelves.find(s => s.id === tid);
+    if (tg) headingParts.push(tg.name);
+  }
+  $("heading").replaceChildren(headingParts.length ? headingParts.join(" · ") : "All books");
+
+  // Search filter
+  const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let q = $("filter").value.trim();
+  if (/^[\d\s-]{9,}[\dxX]$/.test(q)) q = q.replace(/[\s-]/g, "");
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const matches = data.books.filter(b => {
+    const text = plain([b.title, b.authors, b.isbn, b.notes].join(" "));
+    return words.every(w => text.includes(w));
+  });
+
+  // Apply ownership, single reading status, and multi-select tags/genres (AND matching across selected filters)
+  const shown = matches.filter(b => {
+    if (ownershipFilter === "owned" && !b.owned) return false;
+    if (ownershipFilter === "unowned" && b.owned) return false;
+    if (selectedStatusId !== null && !b.shelf_ids.includes(selectedStatusId)) return false;
+    for (const tid of selectedTagIds) {
+      if (!b.shelf_ids.includes(tid)) return false;
+    }
+    return true;
+  });
+
+  $("summary").textContent = (words.length || headingParts.length)
+    ? `${shown.length} book${shown.length === 1 ? "" : "s"}`
+    : "";
+
+  // Update select mode UI
+  $("toggleSelect").textContent = selectMode ? "Done selecting" : "Select books";
+  $("toggleSelect").className = selectMode ? "primary" : "";
+  $("bulkBar").hidden = !selectMode;
+  $("selectedCount").textContent = `${selectedBookIds.size} selected`;
+  $("bulkEditTags").disabled = selectedBookIds.size === 0;
+  $("clearSelection").disabled = selectedBookIds.size === 0;
+  $("selectAllShown").onclick = () => {
+    shown.forEach(b => selectedBookIds.add(b.id));
+    render();
+  };
+
+  $("grid").replaceChildren(...shown.map(b => {
+    const isSelected = selectedBookIds.has(b.id);
+    const card = el("button", {
+      className: "book" + (selectMode ? " selectable" : "") + (selectMode && isSelected ? " selected" : ""),
+      type: "button"
+    },
+      coverFor(b.title, b.cover && "/covers/" + b.cover),
+      selectMode ? el("span", { className: "check-badge" }, isSelected ? "✓" : "") : null,
+      el("b", {}, b.title),
+      el("div", { className: "mute" }, b.authors || ""),
+      el("div", { className: "stars" }, starText(b.rating)),
+      b.has_review ? el("div", { className: "mute" }, "✎ Reviewed") : null,
+      b.owned ? el("div", { className: "mute" }, "✓ Owned") : null
+    );
+    card.onclick = () => {
+      if (selectMode) {
+        isSelected ? selectedBookIds.delete(b.id) : selectedBookIds.add(b.id);
+        render();
+      } else {
+        openBook(b);
+      }
+    };
+    return card;
+  }));
+
+  if (!shown.length) {
+    const note = el("div", { className: "mute", style: "grid-column:1/-1" },
+      el("p", {}, words.length ? "No books here match your search." : "Nothing here yet."));
+    if (words.length && matches.length && !isAllActive) {
+      const all = el("button", {}, `Show ${matches.length} in All books`);
+      all.onclick = clearFilters;
+      note.append(all);
+    } else if (words.length) {
+      const find = el("button", {}, "Find it online to add");
+      find.onclick = () => openAdd($("filter").value.trim());
+      note.append(find);
+    }
+    $("grid").append(note);
+  }
+}
+
+$("toggleSelect").onclick = () => {
+  selectMode = !selectMode;
+  if (!selectMode) selectedBookIds.clear();
+  render();
+};
+
+$("clearSelection").onclick = () => {
+  selectedBookIds.clear();
+  render();
+};
+
+$("bulkEditTags").onclick = () => {
+  if (!selectedBookIds.size) return;
+  const toAdd = new Set();
+  const toRemove = new Set();
+  const box = el("div");
+  const statusMsg = el("p", { role: "alert", className: "mute" });
+
+  const renderBulkChips = () => {
+    const makeSection = (title, list, singleStatus = false) => {
+      if (!list.length) return null;
+      return el("div", {},
+        el("div", { className: "label" }, title),
+        el("div", { className: "chips" }, ...list.map(t => {
+          const adding = toAdd.has(t.id);
+          const removing = toRemove.has(t.id);
+          const label = adding ? `+ ${t.name}` : removing ? `− ${t.name}` : t.name;
+          const cls = "chip" + (adding ? " on" : removing ? " remove" : "");
+          const btn = el("button", { type: "button", className: cls }, label);
+          btn.onclick = () => {
+            if (!adding && !removing) {
+              if (singleStatus) {
+                TAGS.filter(isStatus).forEach(st => toAdd.delete(st.id));
+              }
+              toAdd.add(t.id);
+            } else if (adding) {
+              toAdd.delete(t.id);
+              toRemove.add(t.id);
+            } else {
+              toRemove.delete(t.id);
+            }
+            renderBulkChips();
+          };
+          return btn;
+        }))
+      );
+    };
+
+    box.replaceChildren(
+      makeSection("Reading Status (click once to set, twice to remove)", TAGS.filter(isStatus), true),
+      makeSection("Genres (click once to add, twice to remove)", TAGS.filter(isGenre)),
+      makeSection("Other Tags (click once to add, twice to remove)", TAGS.filter(isOtherTag))
+    );
+  };
+
+  renderBulkChips();
+
+  const newTagBtn = el("button", { type: "button" }, "+ New tag");
+  newTagBtn.onclick = async () => {
+    const name = (prompt("Name of the new tag") || "").trim();
+    if (!name) return;
+    const isG = confirm("Click OK if this is a Genre, or Cancel for an Other Tag.");
+    try {
+      const kind = isG ? "genre" : "custom";
+      const { id } = await api("/api/shelves", "POST", { name, kind });
+      if (!TAGS.some(t => t.id === id)) TAGS.push({ id, name, kind, count: 0 });
+      toAdd.add(id);
+      toRemove.delete(id);
+      renderBulkChips();
+    } catch (e) { statusMsg.textContent = e.message; }
+  };
+
+  const applyBtn = el("button", { type: "button", className: "primary" },
+    `Apply to ${selectedBookIds.size} book${selectedBookIds.size === 1 ? "" : "s"}`);
+  const cancelBtn = el("button", { type: "button" }, "Cancel");
+
+  applyBtn.onclick = async () => {
+    applyBtn.disabled = true;
+    try {
+      await api("/api/books/bulk-tags", "POST", {
+        book_ids: [...selectedBookIds],
+        add_shelf_ids: [...toAdd],
+        remove_shelf_ids: [...toRemove]
+      });
+      $("dialog").close();
+      await refresh();
+    } catch (e) {
+      statusMsg.textContent = e.message;
+      applyBtn.disabled = false;
+    }
+  };
+  cancelBtn.onclick = () => $("dialog").close();
+
+  $("dialog").replaceChildren(
+    el("h2", {}, `Edit tags for ${selectedBookIds.size} selected book${selectedBookIds.size === 1 ? "" : "s"}`),
+    el("p", { className: "mute" }, "Click a tag once to add it (+), click again to remove it (−), or a third time to leave unchanged."),
+    box,
+    el("p", {}, newTagBtn),
+    statusMsg,
+    el("p", {}, applyBtn, " ", cancelBtn)
+  );
+  $("dialog").showModal();
+};
+
+function openBook(book) {
+  const stars = el("div");
+  const drawStars = () => stars.replaceChildren(...[1, 2, 3, 4, 5].map(n => {
+    const fill = Math.max(0, Math.min(1, book.rating - n + 1)) * 100;
+    const b = el("button", { className: "star", type: "button", ariaLabel: n + " stars" },
+      el("span", { style: `--fill:${fill}%` }, "★"));
+    b.onclick = e => {
+      let value = e.detail && e.offsetX < b.offsetWidth / 2 ? n - 0.5 : n;
+      if (book.rating === value) value = e.detail ? 0 : (value === n ? n - 0.5 : 0);
+      book.rating = value; drawStars(); stars.children[n - 1].focus();
+    };
+    return b;
+  }), el("span", { className: "mute" }, book.rating ? ` ${book.rating} of 5` : " Not rated"));
+  drawStars();
+  const picked = new Set(book.shelf_ids), chips = tagPicker(TAGS, picked);
+  const own = ownToggle(book.owned);
+  const dateRead = el("input", { type: "date", value: book.date_read || "", style: "width:auto" });
+  const times = el("input", { type: "number", min: 0, value: book.read_count || 0, style: "width:80px" });
+  const history = el("p", { style: "display:flex;flex-wrap:wrap;gap:14px;align-items:center" },
+    el("label", {}, "Date read ", dateRead), el("label", {}, "Times read ", times),
+    el("span", { className: "mute" }, "Added " + (book.added || "").slice(0, 10)));
+  const notes = el("textarea", { rows: 4, value: book.notes || "", placeholder: "Your notes" });
+  const save = el("button", { className: "primary" }, "Save"), close = el("button", {}, "Cancel");
+  const remove = el("button", { style: "float:right" }, "Remove book");
+  save.onclick = async () => {
+    await api("/api/books/" + book.id, "PATCH", {
+      rating: book.rating, notes: notes.value, shelf_ids: [...picked], owned: own.firstChild.checked,
+      date_read: dateRead.value, read_count: times.value
+    });
+    $("dialog").close(); refresh();
+  };
+  close.onclick = () => { $("dialog").close(); refresh(); };
+  remove.onclick = async () => {
+    if (confirm(`Remove "${book.title}" from your library? Its review file is kept.`)) {
+      await api("/api/books/" + book.id, "DELETE"); $("dialog").close(); refresh();
+    }
+  };
+  const detail = [book.publisher, book.published, book.pages && book.pages + " pages", book.isbn && "ISBN " + book.isbn]
+    .filter(Boolean).join(" · ");
+  $("dialog").replaceChildren(el("h2", {}, book.title), el("div", {}, book.authors || "Unknown author"),
+    el("div", { className: "mute" }, detail), stars, own, chips, history,
+    book.description ? el("p", {}, book.description.replace(/<[^>]*>/g, "")) : "",
+    notes, reviewSection(book, refresh), el("p", {}, save, " ", close, remove));
+  $("dialog").showModal();
+}
+
+function openAdd(text = "") {
+  $("addText").value = text;
+  $("results").replaceChildren();
+  $("adder").showModal();
+  $("addText").focus();
+  if (text) $("addForm").requestSubmit();
+}
+$("openAdd").onclick = () => openAdd();
+$("closeAdd").onclick = () => $("adder").close();
+$("adder").onclose = () => refresh();
+$("addForm").onsubmit = async e => {
+  e.preventDefault();
+  $("results").replaceChildren(el("p", { className: "mute" }, "Looking it up…"));
+  try {
+    await showMatches($("results"), await api("/api/lookup", "POST", { text: $("addText").value }), refresh);
+  } catch (err) { $("results").replaceChildren(el("p", {}, err.message)); }
+};
+$("filter").oninput = render;
+
+// Add, rename, re-categorize (Genre vs Other Tag), and delete tags. The three reading statuses are fixed.
+function editTags() {
+  const error = el("p", { role: "alert" });
+  const run = async (path, method, body) => {
+    try { await api(path, method, body); await refresh(); editTags(); }
+    catch (e) { error.textContent = e.message; }
+  };
+  const renderSection = (title, list) => {
+    if (!list.length) return null;
+    return el("div", {},
+      el("h3", { style: "margin:14px 0 8px;font-size:16px" }, title),
+      ...list.map(tag => {
+        const name = el("input", { value: tag.name, ariaLabel: "Name of tag " + tag.name });
+        const kindSel = el("select", { ariaLabel: "Category of " + tag.name },
+          el("option", { value: "genre", selected: isGenre(tag) }, "Genre"),
+          el("option", { value: "custom", selected: !isGenre(tag) }, "Other tag")
+        );
+        const saveBtn = el("button", { type: "submit" }, "Save");
+        const remove = el("button", { type: "button" }, "Delete");
+        remove.onclick = () => {
+          if (confirm(`Delete "${tag.name}"? It comes off ${tag.count} book(s). The books stay.`))
+            run("/api/shelves/" + tag.id, "DELETE");
+        };
+        const form = el("form", { className: "bar" }, name, kindSel, saveBtn, remove);
+        form.onsubmit = e => {
+          e.preventDefault();
+          run("/api/shelves/" + tag.id, "PATCH", { name: name.value, kind: kindSel.value });
+        };
+        return form;
+      })
+    );
+  };
+
+  const fresh = el("input", { placeholder: "New tag or genre name", ariaLabel: "New tag name" });
+  const freshKind = el("select", { ariaLabel: "New tag category" },
+    el("option", { value: "genre" }, "Genre"),
+    el("option", { value: "custom", selected: true }, "Other tag")
+  );
+  const create = el("form", { className: "bar" }, fresh, freshKind, el("button", { className: "primary" }, "Add"));
+  create.onsubmit = e => {
+    e.preventDefault();
+    if (fresh.value.trim()) run("/api/shelves", "POST", { name: fresh.value, kind: freshKind.value });
+  };
+  const done = el("button", { type: "button" }, "Done");
+  done.onclick = () => $("dialog").close();
+
+  $("dialog").replaceChildren(
+    el("h2", {}, "Edit genres & tags"),
+    create,
+    renderSection("Genres", TAGS.filter(isGenre)),
+    renderSection("Other Tags", TAGS.filter(isOtherTag)),
+    error,
+    el("p", {}, done)
+  );
+  if (!$("dialog").open) $("dialog").showModal();
+}
+$("editTags").onclick = editTags;
+
+$("phone").onclick = async () => {
+  const { url } = await api("/api/phone");
+  const close = el("button", {}, "Done");
+  close.onclick = () => { $("dialog").close(); refresh(); };
+  $("dialog").replaceChildren(el("h2", {}, "Scan with your iPhone"),
+    ...(url ? [el("p", {}, "With your iPhone on the same Wi-Fi as this Mac, point its camera at this code."),
+      el("img", { src: "/qr.png", alt: "QR code", style: "width:240px;display:block" }),
+      el("p", { className: "mute", style: "word-break:break-all" }, url)]
+      : [el("p", {}, "This Mac doesn't seem to be on a network.")]), close);
+  $("dialog").showModal();
+};
+window.onfocus = () => { if (!document.querySelector("dialog[open]")) refresh(); };
+refresh();
+</script>
+</body></html>

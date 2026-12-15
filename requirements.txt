@@ -1,0 +1,4 @@
+opencv-python-headless
+certifi
+markdown-it-py
+python-dotenv

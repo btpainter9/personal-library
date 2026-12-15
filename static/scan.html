@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scan books</title><link rel="stylesheet" href="/style.css">
+<style>main{max-width:520px;margin:auto;padding:20px 16px}.shoot{display:block;text-align:center;padding:18px;font-size:18px;margin:14px 0}
+.bar{display:flex;gap:8px}input{font-size:16px}</style></head><body>
+<main>
+  <h1>Scan books</h1>
+  <p class="mute">Photograph the barcode on each back cover, one book per photo. You can select many photos at once.</p>
+  <label class="button primary shoot">🖼 Choose photos
+    <input id="library" type="file" accept="image/*" multiple hidden></label>
+  <label class="button shoot">📷 Take a photo
+    <input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  <form class="bar" id="form"><input id="text" placeholder="Or type ISBN, title, Amazon link"><button>Find</button></form>
+  <div id="typed"></div>
+  <div id="allBar" hidden>
+    <p id="progress" class="mute" role="status"></p>
+    <div class="chips" id="setAll"></div>
+    <label class="switch"><input type="checkbox" role="switch" id="ownAll"><span>I own all of these</span></label>
+    <button class="primary shoot" id="addAll" style="width:100%"></button>
+  </div>
+  <div id="batch"></div>
+</main>
+<script src="/common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cards = [];
+let total = 0, done = 0, failed = 0, queue = Promise.resolve(), allStatus = null, allOwned = false;
+
+function update() {
+  const waiting = cards.filter(c => c.pending).length;
+  $("allBar").hidden = !total;
+  $("progress").textContent = `${done} of ${total} photos processed` + (failed ? `, ${failed} ${failed === 1 ? "needs" : "need"} attention` : "");
+  $("addAll").textContent = waiting ? `Add all ${waiting} to library` : "Nothing left to add";
+  $("addAll").disabled = !waiting || done < total;
+}
+
+async function drawSetAll() {
+  await loadState();
+  $("setAll").replaceChildren(el("span", { className: "mute" }, "Set all to:"), ...TAGS.filter(isStatus).map(tag => {
+    const button = el("button", { type: "button", className: "chip" + (allStatus === tag.id ? " on" : "") }, tag.name);
+    button.onclick = () => { allStatus = tag.id; cards.filter(c => c.pending).forEach(c => c.setStatus(tag.id)); drawSetAll(); };
+    return button;
+  }));
+}
+
+async function shrink(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url;
+    await img.decode();
+  } catch { throw new Error("That photo couldn't be opened."); }
+  finally { URL.revokeObjectURL(url); }
+  const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+  const canvas = el("canvas", { width: img.width * scale, height: img.height * scale });
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise(ok => canvas.toBlob(ok, "image/jpeg", 0.9));
+}
+
+async function readPhoto(file, slot) {
+  slot.replaceChildren(el("p", { className: "mute" }, `Reading ${file.name}…`));
+  try {
+    const result = await api("/api/scan", "POST", await shrink(file));
+    const found = await showMatches(slot, result, update);
+    if (found.length !== 1) throw new Error(result.note || "No book found for this photo.");
+    const card = found[0];
+    if (cards.some(c => c.isbn === card.isbn)) card.skip("Same book as another photo");
+    if (allStatus && card.pending) card.setStatus(allStatus);
+    if (allOwned) card.setOwned(true);
+    cards.push(card);
+  } catch (e) {
+    failed++;
+    const thumb = el("img", { src: URL.createObjectURL(file), alt: file.name, style: "width:80px;border-radius:4px" });
+    const retry = el("button", { type: "button" }, "Try again");
+    retry.onclick = () => { failed--; done--; enqueue(file, slot); };
+    slot.replaceChildren(el("div", { className: "match" }, thumb,
+      el("div", { className: "grow" }, el("p", {}, e.message), retry,
+        el("p", { className: "mute" }, "Or type its ISBN or title in the box above."))));
+  }
+  done++;
+  update();
+}
+
+function enqueue(file, slot) {
+  update();
+  queue = queue.then(() => readPhoto(file, slot));
+}
+
+for (const input of [$("library"), $("camera")]) {
+  input.onchange = () => {
+    for (const file of input.files) {
+      const slot = el("div", {}, el("p", { className: "mute" }, `Waiting: ${file.name}`));
+      $("batch").append(slot);
+      total++;
+      enqueue(file, slot);
+    }
+    input.value = "";
+    drawSetAll();
+  };
+}
+
+$("ownAll").onchange = e => { allOwned = e.target.checked; cards.filter(c => c.pending).forEach(c => c.setOwned(allOwned)); };
+$("addAll").onclick = async () => { for (const c of cards.filter(c => c.pending)) await c.add(); };
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("typed").replaceChildren(el("p", { className: "mute" }, "Looking it up…"));
+  try {
+    await showMatches($("typed"), await api("/api/lookup", "POST", { text: $("text").value }), null);
+  } catch (err) { $("typed").replaceChildren(el("p", {}, err.message)); }
+};
+</script>
+</body></html>
